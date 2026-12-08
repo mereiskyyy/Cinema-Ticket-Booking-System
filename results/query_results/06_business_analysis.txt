@@ -1,0 +1,367 @@
+WITH movie_revenue AS (
+    SELECT m.movie_id, m.title,
+           COUNT(DISTINCT s.session_id) AS sessions,
+           SUM(p.amount)                AS revenue
+    FROM movies m
+    JOIN sessions s ON s.movie_id   = m.movie_id
+    JOIN bookings b ON b.session_id = s.session_id AND b.status = 'confirmed'
+    JOIN payments p ON p.booking_id = b.booking_id AND p.status = 'completed'
+    GROUP BY m.movie_id, m.title
+),
+movie_tickets AS (
+    SELECT s.movie_id, COUNT(t.ticket_id) AS tickets
+    FROM sessions s JOIN tickets t ON t.session_id = s.session_id
+    JOIN bookings b ON b.booking_id = t.booking_id AND b.status = 'confirmed'
+    GROUP BY s.movie_id
+)
+SELECT RANK() OVER (ORDER BY r.revenue DESC)              AS rank,
+       r.title, r.sessions, mt.tickets,
+       r.revenue                                          AS box_office_kzt,
+       ROUND(r.revenue / mt.tickets)                      AS avg_ticket_kzt,
+       ROUND(100.0 * r.revenue / SUM(r.revenue) OVER (), 1) AS share_pct
+FROM movie_revenue r
+JOIN movie_tickets mt ON mt.movie_id = r.movie_id
+ORDER BY rank;
+ rank |            title            | sessions | tickets | box_office_kzt | avg_ticket_kzt | share_pct 
+------+-----------------------------+----------+---------+----------------+----------------+-----------
+    1 | Avatar: Fire and Ash        |       30 |     752 |     2431099.00 |           3233 |      23.3
+    2 | Dune: Part Two              |       26 |     495 |     1360357.00 |           2748 |      13.0
+    3 | Mission: Impossible – Final |       30 |     513 |     1318080.50 |           2569 |      12.6
+    4 | Interstellar (IMAX)         |       17 |     311 |      943137.50 |           3033 |       9.0
+    5 | Zootopia 2                  |       16 |     290 |      815824.00 |           2813 |       7.8
+    6 | Inside Out 3                |       14 |     270 |      728068.00 |           2697 |       7.0
+    7 | Тойға дайындық              |       16 |     209 |      491312.00 |           2351 |       4.7
+    8 | Інжу                        |       19 |     190 |      465988.50 |           2453 |       4.5
+    9 | The Conjuring: Last Rites   |       14 |     111 |      379111.00 |           3415 |       3.6
+   10 | Бауыржан                    |       15 |     153 |      375405.00 |           2454 |       3.6
+   11 | Paddington in Peru          |       11 |     118 |      265368.00 |           2249 |       2.5
+   12 | Дала жыры                   |       10 |     115 |      256329.00 |           2229 |       2.5
+   13 | Wicked: For Good            |        8 |     110 |      251200.00 |           2284 |       2.4
+   14 | Oppenheimer (re-release)    |        9 |      84 |      233762.00 |           2783 |       2.2
+   15 | Кешкі Алматы                |        5 |      41 |      112382.00 |           2741 |       1.1
+(15 rows)
+
+SELECT c.name AS cinema, c.city,
+       COUNT(DISTINCT b.booking_id) AS bookings,
+       SUM(p.amount)                AS revenue_kzt
+FROM cinemas c
+JOIN halls h    ON h.cinema_id  = c.cinema_id
+JOIN sessions s ON s.hall_id    = h.hall_id
+JOIN bookings b ON b.session_id = s.session_id
+JOIN payments p ON p.booking_id = b.booking_id AND p.status = 'completed'
+GROUP BY c.name, c.city
+ORDER BY revenue_kzt DESC;
+         cinema          |  city   | bookings | revenue_kzt 
+-------------------------+---------+----------+-------------
+ Kino Nur Mega           | Алматы  |      724 |  4982044.00
+ Kino Nur Keruen         | Астана  |      539 |  2882254.00
+ Kino Nur Shymkent Plaza | Шымкент |      479 |  2563125.50
+(3 rows)
+
+SELECT * FROM (
+    SELECT c.name AS cinema, m.title, SUM(p.amount) AS revenue,
+           ROW_NUMBER() OVER (PARTITION BY c.name ORDER BY SUM(p.amount) DESC) AS pos
+    FROM payments p
+    JOIN bookings b ON b.booking_id = p.booking_id
+    JOIN sessions s ON s.session_id = b.session_id
+    JOIN movies   m ON m.movie_id   = s.movie_id
+    JOIN halls    h ON h.hall_id    = s.hall_id
+    JOIN cinemas  c ON c.cinema_id  = h.cinema_id
+    WHERE p.status = 'completed'
+    GROUP BY c.name, m.title
+) x
+WHERE pos <= 3
+ORDER BY cinema, pos;
+         cinema          |            title            |  revenue   | pos 
+-------------------------+-----------------------------+------------+-----
+ Kino Nur Keruen         | Zootopia 2                  |  328966.00 |   1
+ Kino Nur Keruen         | Avatar: Fire and Ash        |  291663.00 |   2
+ Kino Nur Keruen         | Inside Out 3                |  279412.00 |   3
+ Kino Nur Mega           | Avatar: Fire and Ash        | 1909116.50 |   1
+ Kino Nur Mega           | Mission: Impossible – Final |  791115.50 |   2
+ Kino Nur Mega           | Interstellar (IMAX)         |  721430.00 |   3
+ Kino Nur Shymkent Plaza | Dune: Part Two              |  482072.00 |   1
+ Kino Nur Shymkent Plaza | Zootopia 2                  |  419312.00 |   2
+ Kino Nur Shymkent Plaza | Mission: Impossible – Final |  362998.50 |   3
+(9 rows)
+
+SELECT day, revenue,
+       SUM(revenue) OVER (ORDER BY day) AS cumulative,
+       ROUND(100.0 * (revenue - LAG(revenue) OVER (ORDER BY day))
+             / LAG(revenue) OVER (ORDER BY day), 1) AS growth_pct
+FROM (
+    SELECT s.start_time::date AS day, SUM(p.amount) AS revenue
+    FROM payments p
+    JOIN bookings b ON b.booking_id = p.booking_id
+    JOIN sessions s ON s.session_id = b.session_id
+    WHERE p.status = 'completed'
+    GROUP BY s.start_time::date
+) d
+ORDER BY day;
+    day     |  revenue   | cumulative  | growth_pct 
+------------+------------+-------------+------------
+ 2026-11-23 | 1248796.50 |  1248796.50 |           
+ 2026-11-24 |  983995.00 |  2232791.50 |      -21.2
+ 2026-11-25 | 1072889.50 |  3305681.00 |        9.0
+ 2026-11-26 | 1210179.50 |  4515860.50 |       12.8
+ 2026-11-27 | 1610440.50 |  6126301.00 |       33.1
+ 2026-11-28 | 2052862.50 |  8179163.50 |       27.5
+ 2026-11-29 | 2248260.00 | 10427423.50 |        9.5
+(7 rows)
+
+SELECT g.name AS genre, SUM(p.amount) AS revenue_kzt
+FROM genres g
+JOIN movie_genres mg ON mg.genre_id  = g.genre_id
+JOIN sessions s      ON s.movie_id   = mg.movie_id
+JOIN bookings b      ON b.session_id = s.session_id
+JOIN payments p      ON p.booking_id = b.booking_id AND p.status = 'completed'
+GROUP BY g.name
+ORDER BY revenue_kzt DESC;
+     genre      | revenue_kzt 
+----------------+-------------
+ Шытырман оқиға |  7119698.00
+ Экшн           |  5109536.50
+ Фантастика     |  4734593.50
+ Драма          |  2387004.00
+ Комедия        |  2300572.00
+ Отбасылық      |  2201936.50
+ Триллер        |  1809573.50
+ Мультфильм     |  1809260.00
+ Тарихи         |   865496.00
+ Қорқынышты     |   379111.00
+(10 rows)
+
+WITH bk AS (
+    SELECT b.booking_id, b.discount_id, b.total_amount, SUM(t.price) AS gross
+    FROM bookings b
+    JOIN tickets t ON t.booking_id = b.booking_id
+    WHERE b.status = 'confirmed'
+    GROUP BY b.booking_id, b.discount_id, b.total_amount
+)
+SELECT COALESCE(d.code, 'Жеңілдіксіз')       AS promo,
+       COUNT(*)                               AS bookings,
+       SUM(bk.gross)                          AS gross_kzt,
+       SUM(bk.total_amount)                   AS net_kzt,
+       SUM(bk.gross - bk.total_amount)        AS discount_given_kzt
+FROM bk
+LEFT JOIN discounts d ON d.discount_id = bk.discount_id
+GROUP BY promo
+ORDER BY bookings DESC;
+     promo     | bookings | gross_kzt  |  net_kzt   | discount_given_kzt 
+---------------+----------+------------+------------+--------------------
+ Жеңілдіксіз   |     1255 | 7816340.00 | 7816340.00 |               0.00
+ BLACKFRIDAY30 |      226 | 1310930.00 |  917651.00 |          393279.00
+ FAMILY25      |      119 | 1452000.00 | 1089000.00 |          363000.00
+ MORNING15     |       87 |  410870.00 |  349239.50 |           61630.50
+ STUDENT10     |       41 |  216730.00 |  195057.00 |           21673.00
+ BIRTHDAY20    |       14 |   75170.00 |   60136.00 |           15034.00
+(6 rows)
+
+SELECT c.name AS cinema, h.name AS hall, h.hall_type, h.capacity,
+       COUNT(DISTINCT s.session_id)                         AS sessions,
+       COUNT(t.ticket_id)                                   AS sold_seats,
+       COUNT(DISTINCT s.session_id) * h.capacity            AS available_seats,
+       ROUND(100.0 * COUNT(t.ticket_id)
+             / (COUNT(DISTINCT s.session_id) * h.capacity), 1) AS occupancy_pct
+FROM halls h
+JOIN cinemas c       ON c.cinema_id  = h.cinema_id
+JOIN sessions s      ON s.hall_id    = h.hall_id
+LEFT JOIN tickets t  ON t.session_id = s.session_id
+GROUP BY c.name, h.hall_id, h.name, h.hall_type, h.capacity
+ORDER BY occupancy_pct DESC;
+         cinema          |    hall    | hall_type | capacity | sessions | sold_seats | available_seats | occupancy_pct 
+-------------------------+------------+-----------+----------+----------+------------+-----------------+---------------
+ Kino Nur Shymkent Plaza | Зал 1      | Standard  |       54 |       24 |        525 |            1296 |          40.5
+ Kino Nur Mega           | Зал 3 IMAX | IMAX      |       96 |       28 |       1013 |            2688 |          37.7
+ Kino Nur Shymkent Plaza | Зал 3 VIP  | VIP       |       18 |       29 |        186 |             522 |          35.6
+ Kino Nur Shymkent Plaza | Зал 2      | Standard  |       40 |       26 |        354 |            1040 |          34.0
+ Kino Nur Keruen         | Зал 2      | Standard  |       50 |       26 |        430 |            1300 |          33.1
+ Kino Nur Mega           | Зал 1      | Standard  |       60 |       27 |        523 |            1620 |          32.3
+ Kino Nur Keruen         | Зал 1      | Standard  |       60 |       31 |        590 |            1860 |          31.7
+ Kino Nur Mega           | Зал 2      | VIP       |       24 |       24 |        165 |             576 |          28.6
+ Kino Nur Keruen         | Зал 3 VIP  | VIP       |       24 |       28 |        192 |             672 |          28.6
+(9 rows)
+
+SELECT h.hall_type,
+       ROUND(100.0 * SUM(v.sold_seats) / SUM(v.capacity), 1) AS occupancy_pct,
+       COUNT(*) AS sessions
+FROM v_session_occupancy v
+JOIN halls h ON h.hall_id = v.hall_id
+GROUP BY h.hall_type
+ORDER BY occupancy_pct DESC;
+ hall_type | occupancy_pct | sessions 
+-----------+---------------+----------
+ IMAX      |          37.7 |       28
+ Standard  |          34.0 |      134
+ VIP       |          30.7 |       81
+(3 rows)
+
+SELECT session_id, cinema_name, hall_name, title, start_time,
+       sold_seats, capacity, occupancy_pct
+FROM v_session_occupancy
+ORDER BY occupancy_pct DESC, start_time
+LIMIT 10;
+ session_id |       cinema_name       | hall_name  |        title         |     start_time      | sold_seats | capacity | occupancy_pct 
+------------+-------------------------+------------+----------------------+---------------------+------------+----------+---------------
+        215 | Kino Nur Mega           | Зал 3 IMAX | Avatar: Fire and Ash | 2026-11-29 19:00:00 |         93 |       96 |          96.9
+        195 | Kino Nur Shymkent Plaza | Зал 1      | Inside Out 3         | 2026-11-28 19:00:00 |         52 |       54 |          96.3
+        147 | Kino Nur Keruen         | Зал 2      | Zootopia 2           | 2026-11-27 19:00:00 |         48 |       50 |          96.0
+        199 | Kino Nur Shymkent Plaza | Зал 2      | Zootopia 2           | 2026-11-28 19:00:00 |         38 |       40 |          95.0
+        203 | Kino Nur Shymkent Plaza | Зал 3 VIP  | Інжу                 | 2026-11-28 19:00:00 |         16 |       18 |          88.9
+        239 | Kino Nur Shymkent Plaza | Зал 2      | Zootopia 2           | 2026-11-29 19:00:00 |         35 |       40 |          87.5
+         64 | Kino Nur Shymkent Plaza | Зал 3 VIP  | Zootopia 2           | 2026-11-24 19:00:00 |         15 |       18 |          83.3
+        207 | Kino Nur Mega           | Зал 1      | Avatar: Fire and Ash | 2026-11-29 22:00:00 |         49 |       60 |          81.7
+        121 | Kino Nur Shymkent Plaza | Зал 1      | Avatar: Fire and Ash | 2026-11-26 19:00:00 |         43 |       54 |          79.6
+        156 | Kino Nur Shymkent Plaza | Зал 1      | Dune: Part Two       | 2026-11-27 19:00:00 |         43 |       54 |          79.6
+(10 rows)
+
+SELECT cinema_name, hall_name, title, start_time, sold_seats, capacity, occupancy_pct
+FROM v_session_occupancy
+WHERE occupancy_pct < 15
+ORDER BY occupancy_pct, start_time;
+       cinema_name       | hall_name  |            title            |     start_time      | sold_seats | capacity | occupancy_pct 
+-------------------------+------------+-----------------------------+---------------------+------------+----------+---------------
+ Kino Nur Shymkent Plaza | Зал 3 VIP  | Бауыржан                    | 2026-11-27 13:00:00 |          0 |       18 |           0.0
+ Kino Nur Keruen         | Зал 3 VIP  | Бауыржан                    | 2026-11-24 16:00:00 |          1 |       24 |           4.2
+ Kino Nur Keruen         | Зал 3 VIP  | The Conjuring: Last Rites   | 2026-11-25 13:00:00 |          1 |       24 |           4.2
+ Kino Nur Keruen         | Зал 3 VIP  | Mission: Impossible – Final | 2026-11-29 19:00:00 |          1 |       24 |           4.2
+ Kino Nur Mega           | Зал 3 IMAX | Interstellar (IMAX)         | 2026-11-24 13:00:00 |          5 |       96 |           5.2
+ Kino Nur Shymkent Plaza | Зал 3 VIP  | Paddington in Peru          | 2026-11-23 10:00:00 |          1 |       18 |           5.6
+ Kino Nur Shymkent Plaza | Зал 3 VIP  | The Conjuring: Last Rites   | 2026-11-24 10:00:00 |          1 |       18 |           5.6
+ Kino Nur Shymkent Plaza | Зал 3 VIP  | Interstellar (IMAX)         | 2026-11-24 13:00:00 |          1 |       18 |           5.6
+ Kino Nur Shymkent Plaza | Зал 3 VIP  | Inside Out 3                | 2026-11-25 10:00:00 |          1 |       18 |           5.6
+ Kino Nur Keruen         | Зал 1      | Тойға дайындық              | 2026-11-24 19:00:00 |          4 |       60 |           6.7
+ Kino Nur Keruen         | Зал 1      | Dune: Part Two              | 2026-11-27 16:00:00 |          4 |       60 |           6.7
+ Kino Nur Shymkent Plaza | Зал 2      | Інжу                        | 2026-11-27 16:00:00 |          3 |       40 |           7.5
+ Kino Nur Keruen         | Зал 3 VIP  | Дала жыры                   | 2026-11-26 10:00:00 |          2 |       24 |           8.3
+ Kino Nur Mega           | Зал 2      | Бауыржан                    | 2026-11-28 10:00:00 |          2 |       24 |           8.3
+ Kino Nur Mega           | Зал 1      | Кешкі Алматы                | 2026-11-28 13:00:00 |          5 |       60 |           8.3
+ Kino Nur Keruen         | Зал 3 VIP  | Avatar: Fire and Ash        | 2026-11-28 16:00:00 |          2 |       24 |           8.3
+ Kino Nur Mega           | Зал 1      | Paddington in Peru          | 2026-11-29 10:00:00 |          5 |       60 |           8.3
+ Kino Nur Keruen         | Зал 2      | Інжу                        | 2026-11-23 10:00:00 |          5 |       50 |          10.0
+ Kino Nur Keruen         | Зал 2      | Дала жыры                   | 2026-11-23 22:00:00 |          5 |       50 |          10.0
+ Kino Nur Shymkent Plaza | Зал 2      | The Conjuring: Last Rites   | 2026-11-28 13:00:00 |          4 |       40 |          10.0
+ Kino Nur Shymkent Plaza | Зал 1      | Wicked: For Good            | 2026-11-24 10:00:00 |          6 |       54 |          11.1
+ Kino Nur Shymkent Plaza | Зал 3 VIP  | Avatar: Fire and Ash        | 2026-11-28 10:00:00 |          2 |       18 |          11.1
+ Kino Nur Mega           | Зал 3 IMAX | Dune: Part Two              | 2026-11-25 22:00:00 |         11 |       96 |          11.5
+ Kino Nur Mega           | Зал 3 IMAX | Mission: Impossible – Final | 2026-11-26 16:00:00 |         11 |       96 |          11.5
+ Kino Nur Keruen         | Зал 1      | Oppenheimer (re-release)    | 2026-11-26 10:00:00 |          7 |       60 |          11.7
+ Kino Nur Mega           | Зал 2      | Тойға дайындық              | 2026-11-23 10:00:00 |          3 |       24 |          12.5
+ Kino Nur Keruen         | Зал 3 VIP  | Mission: Impossible – Final | 2026-11-25 10:00:00 |          3 |       24 |          12.5
+ Kino Nur Shymkent Plaza | Зал 2      | Interstellar (IMAX)         | 2026-11-25 22:00:00 |          5 |       40 |          12.5
+ Kino Nur Mega           | Зал 2      | Інжу                        | 2026-11-26 10:00:00 |          3 |       24 |          12.5
+ Kino Nur Mega           | Зал 2      | Zootopia 2                  | 2026-11-27 10:00:00 |          3 |       24 |          12.5
+ Kino Nur Keruen         | Зал 3 VIP  | Інжу                        | 2026-11-28 10:00:00 |          3 |       24 |          12.5
+ Kino Nur Keruen         | Зал 1      | Тойға дайындық              | 2026-11-24 16:00:00 |          8 |       60 |          13.3
+ Kino Nur Mega           | Зал 3 IMAX | Dune: Part Two              | 2026-11-26 10:00:00 |         13 |       96 |          13.5
+ Kino Nur Keruen         | Зал 2      | Дала жыры                   | 2026-11-24 10:00:00 |          7 |       50 |          14.0
+ Kino Nur Keruen         | Зал 2      | Mission: Impossible – Final | 2026-11-28 10:00:00 |          7 |       50 |          14.0
+(35 rows)
+
+SELECT TO_CHAR(v.start_time, 'HH24:MI')           AS start_slot,
+       COUNT(*)                                    AS sessions,
+       SUM(v.sold_seats)                           AS tickets,
+       ROUND(AVG(v.occupancy_pct), 1)              AS avg_occupancy_pct,
+       RANK() OVER (ORDER BY SUM(v.sold_seats) DESC) AS popularity_rank
+FROM v_session_occupancy v
+GROUP BY start_slot
+ORDER BY start_slot;
+ start_slot | sessions | tickets | avg_occupancy_pct | popularity_rank 
+------------+----------+---------+-------------------+-----------------
+ 10:00      |       50 |     466 |              18.7 |               5
+ 13:00      |       53 |     643 |              24.9 |               4
+ 16:00      |       46 |     835 |              36.6 |               3
+ 19:00      |       43 |    1040 |              53.2 |               1
+ 22:00      |       51 |     994 |              37.7 |               2
+(5 rows)
+
+SELECT TO_CHAR(s.start_time, 'ID. Dy') AS weekday,
+       COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM s.start_time) = 10) AS "10:00",
+       COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM s.start_time) = 13) AS "13:00",
+       COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM s.start_time) = 16) AS "16:00",
+       COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM s.start_time) = 19) AS "19:00",
+       COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM s.start_time) = 22) AS "22:00",
+       COUNT(*) AS total
+FROM tickets t
+JOIN sessions s ON s.session_id = t.session_id
+GROUP BY weekday
+ORDER BY weekday;
+ weekday | 10:00 | 13:00 | 16:00 | 19:00 | 22:00 | total 
+---------+-------+-------+-------+-------+-------+-------
+ 1. Mon  |    49 |   107 |    88 |   116 |   147 |   507
+ 2. Tue  |    74 |    59 |    94 |   130 |    51 |   408
+ 3. Wed  |    43 |   105 |    99 |    63 |   117 |   427
+ 4. Thu  |    49 |   109 |    47 |    82 |   185 |   472
+ 5. Fri  |    80 |    87 |   148 |   167 |   112 |   594
+ 6. Sat  |    83 |    99 |   151 |   233 |   178 |   744
+ 7. Sun  |    88 |    77 |   208 |   249 |   204 |   826
+(7 rows)
+
+SELECT CASE WHEN EXTRACT(ISODOW FROM start_time) >= 5 THEN 'Жұма–Жексенбі'
+            ELSE 'Дүйсенбі–Бейсенбі' END AS period,
+       COUNT(*) AS sessions,
+       ROUND(AVG(occupancy_pct), 1) AS avg_occupancy_pct
+FROM v_session_occupancy
+GROUP BY period;
+      period       | sessions | avg_occupancy_pct 
+-------------------+----------+-------------------
+ Жұма–Жексенбі     |      115 |              37.8
+ Дүйсенбі–Бейсенбі |      128 |              29.7
+(2 rows)
+
+SELECT DISTINCT ON (slot) slot, title, tickets
+FROM (
+    SELECT TO_CHAR(start_time, 'HH24:MI') AS slot, title, SUM(sold_seats) AS tickets
+    FROM v_session_occupancy
+    GROUP BY slot, title
+) x
+ORDER BY slot, tickets DESC;
+ slot  |            title            | tickets 
+-------+-----------------------------+---------
+ 10:00 | Avatar: Fire and Ash        |      90
+ 13:00 | Mission: Impossible – Final |     128
+ 16:00 | Avatar: Fire and Ash        |     148
+ 19:00 | Zootopia 2                  |     225
+ 22:00 | Avatar: Fire and Ash        |     246
+(5 rows)
+
+SELECT CASE WHEN employee_id IS NULL THEN 'Онлайн' ELSE 'Касса' END AS channel,
+       COUNT(*) AS bookings,
+       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS share_pct
+FROM bookings
+WHERE status = 'confirmed'
+GROUP BY channel;
+ channel | bookings | share_pct 
+---------+----------+-----------
+ Онлайн  |     1086 |      62.3
+ Касса   |      656 |      37.7
+(2 rows)
+
+SELECT m.title,
+       COUNT(*) AS bookings,
+       COUNT(*) FILTER (WHERE b.status = 'cancelled') AS cancelled,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE b.status = 'cancelled') / COUNT(*), 1) AS cancel_rate_pct
+FROM bookings b
+JOIN sessions s ON s.session_id = b.session_id
+JOIN movies   m ON m.movie_id   = s.movie_id
+GROUP BY m.title
+ORDER BY cancel_rate_pct DESC;
+            title            | bookings | cancelled | cancel_rate_pct 
+-----------------------------+----------+-----------+-----------------
+ Дала жыры                   |       68 |        11 |            16.2
+ The Conjuring: Last Rites   |       66 |        10 |            15.2
+ Бауыржан                    |       89 |        11 |            12.4
+ Zootopia 2                  |      179 |        21 |            11.7
+ Interstellar (IMAX)         |      157 |        18 |            11.5
+ Wicked: For Good            |       62 |         7 |            11.3
+ Dune: Part Two              |      272 |        28 |            10.3
+ Paddington in Peru          |       74 |         7 |             9.5
+ Інжу                        |      106 |        10 |             9.4
+ Avatar: Fire and Ash        |      404 |        30 |             7.4
+ Inside Out 3                |      137 |        10 |             7.3
+ Oppenheimer (re-release)    |       44 |         3 |             6.8
+ Mission: Impossible – Final |      248 |        16 |             6.5
+ Тойға дайындық              |       95 |         3 |             3.2
+ Кешкі Алматы                |       20 |         0 |             0.0
+(15 rows)
+

@@ -1,0 +1,10 @@
+cinema,hall,hall_type,capacity,sessions,sold,occupancy_pct
+Kino Nur Shymkent Plaza,Зал 1,Standard,54,24,525,40.5
+Kino Nur Mega,Зал 3 IMAX,IMAX,96,28,1013,37.7
+Kino Nur Shymkent Plaza,Зал 3 VIP,VIP,18,29,186,35.6
+Kino Nur Shymkent Plaza,Зал 2,Standard,40,26,354,34.0
+Kino Nur Keruen,Зал 2,Standard,50,26,430,33.1
+Kino Nur Mega,Зал 1,Standard,60,27,523,32.3
+Kino Nur Keruen,Зал 1,Standard,60,31,590,31.7
+Kino Nur Mega,Зал 2,VIP,24,24,165,28.6
+Kino Nur Keruen,Зал 3 VIP,VIP,24,28,192,28.6

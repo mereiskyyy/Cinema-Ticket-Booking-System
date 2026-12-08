@@ -1,0 +1,175 @@
+SELECT (SELECT COUNT(*) FROM sessions)                       AS total_sessions,
+       (SELECT COUNT(*) FROM tickets)                        AS tickets_sold,
+       (SELECT SUM(amount) FROM payments WHERE status='completed') AS revenue_kzt,
+       (SELECT COUNT(*) FROM customers)                      AS customers;
+ total_sessions | tickets_sold | revenue_kzt | customers 
+----------------+--------------+-------------+-----------
+            243 |         3978 | 10427423.50 |       200
+(1 row)
+
+SELECT cinema_id, COUNT(*) AS halls, SUM(capacity) AS total_seats
+FROM halls
+GROUP BY cinema_id
+ORDER BY cinema_id;
+ cinema_id | halls | total_seats 
+-----------+-------+-------------
+         1 |     3 |         180
+         2 |     3 |         134
+         3 |     3 |         112
+(3 rows)
+
+SELECT status, COUNT(*) AS bookings, SUM(total_amount) AS amount
+FROM bookings
+GROUP BY status
+ORDER BY bookings DESC;
+  status   | bookings |   amount    
+-----------+----------+-------------
+ confirmed |     1742 | 10427423.50
+ cancelled |      185 |  1299245.00
+ pending   |       94 |   610510.00
+(3 rows)
+
+SELECT payment_method,
+       COUNT(*)              AS payments,
+       SUM(amount)           AS revenue,
+       ROUND(AVG(amount), 0) AS avg_check
+FROM payments
+WHERE status = 'completed'
+GROUP BY payment_method
+ORDER BY revenue DESC;
+ payment_method | payments |  revenue   | avg_check 
+----------------+----------+------------+-----------
+ kaspi          |      892 | 5391219.00 |      6044
+ card           |      603 | 3535956.50 |      5864
+ cash           |      247 | 1500248.00 |      6074
+(3 rows)
+
+SELECT ticket_type_id, COUNT(*) AS tickets, SUM(price) AS revenue,
+       MIN(price) AS min_price, MAX(price) AS max_price
+FROM tickets
+GROUP BY ticket_type_id
+ORDER BY tickets DESC;
+ ticket_type_id | tickets |  revenue   | min_price | max_price 
+----------------+---------+------------+-----------+-----------
+              1 |    2553 | 8552600.00 |   1800.00 |   5700.00
+              4 |     512 | 1204070.00 |   1260.00 |   3990.00
+              3 |     462 |  947640.00 |   1080.00 |   3420.00
+              2 |     451 | 1228000.00 |   1440.00 |   4560.00
+(4 rows)
+
+SELECT start_time::date AS day,
+       COUNT(*)                 AS sessions,
+       ROUND(AVG(base_price),0) AS avg_price
+FROM sessions
+GROUP BY start_time::date
+ORDER BY day;
+    day     | sessions | avg_price 
+------------+----------+-----------
+ 2026-11-23 |       32 |      3091
+ 2026-11-24 |       33 |      3185
+ 2026-11-25 |       31 |      3352
+ 2026-11-26 |       32 |      3372
+ 2026-11-27 |       37 |      3746
+ 2026-11-28 |       39 |      3756
+ 2026-11-29 |       39 |      3705
+(7 rows)
+
+SELECT movie_id, COUNT(*) AS sessions
+FROM sessions
+GROUP BY movie_id
+HAVING COUNT(*) > 5
+ORDER BY sessions DESC;
+ movie_id | sessions 
+----------+----------
+        4 |       31
+        6 |       30
+        1 |       26
+        2 |       19
+       15 |       17
+        5 |       16
+        9 |       16
+        7 |       16
+        3 |       14
+        8 |       14
+       14 |       12
+       11 |       10
+       10 |        9
+       12 |        8
+(14 rows)
+
+SELECT ROUND(AVG(cnt), 2) AS avg_tickets_per_booking, MAX(cnt) AS max_tickets
+FROM (SELECT booking_id, COUNT(*) AS cnt FROM tickets GROUP BY booking_id) x;
+ avg_tickets_per_booking | max_tickets 
+-------------------------+-------------
+                    2.17 |           5
+(1 row)
+
+SELECT position, COUNT(*) AS staff,
+       MIN(salary) AS min_salary, MAX(salary) AS max_salary,
+       ROUND(AVG(salary), 0) AS avg_salary
+FROM employees
+GROUP BY position;
+   position    | staff | min_salary | max_salary | avg_salary 
+---------------+-------+------------+------------+------------
+ Администратор |     2 |  360000.00 |  380000.00 |     370000
+ Менеджер      |     3 |  560000.00 |  650000.00 |     610000
+ Кассир        |     7 |  215000.00 |  250000.00 |     233571
+(3 rows)
+
+SELECT customer_id, COUNT(*) AS bookings, SUM(total_amount) AS spent
+FROM bookings
+WHERE status = 'confirmed'
+GROUP BY customer_id
+ORDER BY spent DESC
+LIMIT 10;
+ customer_id | bookings |   spent   
+-------------+----------+-----------
+         194 |       19 | 127815.00
+         103 |       14 | 113121.00
+         142 |       17 | 111189.00
+         121 |       11 | 107940.00
+          15 |       16 | 107581.00
+         172 |       17 | 106471.00
+          98 |       13 | 104061.00
+          58 |       13 |  97078.00
+          73 |       15 |  93940.00
+         196 |       15 |  92819.00
+(10 rows)
+
+SELECT discount_id, COUNT(*) AS used_times
+FROM bookings
+WHERE discount_id IS NOT NULL AND status <> 'cancelled'
+GROUP BY discount_id
+ORDER BY used_times DESC;
+ discount_id | used_times 
+-------------+------------
+           5 |        233
+           4 |        127
+           3 |         88
+           1 |         46
+           2 |         14
+(5 rows)
+
+SELECT hall_id, seat_category, COUNT(*) AS seats
+FROM seats
+GROUP BY hall_id, seat_category
+ORDER BY hall_id, seat_category;
+ hall_id | seat_category | seats 
+---------+---------------+-------
+       1 | standard      |    40
+       1 | vip           |    20
+       2 | sofa          |    24
+       3 | standard      |    72
+       3 | vip           |    24
+       4 | standard      |    40
+       4 | vip           |    20
+       5 | standard      |    30
+       5 | vip           |    20
+       6 | sofa          |    24
+       7 | standard      |    36
+       7 | vip           |    18
+       8 | standard      |    24
+       8 | vip           |    16
+       9 | sofa          |    18
+(15 rows)
+

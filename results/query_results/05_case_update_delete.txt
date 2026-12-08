@@ -1,0 +1,357 @@
+SELECT title, duration_min,
+       CASE WHEN duration_min < 100 THEN 'Қысқа'
+            WHEN duration_min < 150 THEN 'Орташа'
+            ELSE 'Ұзақ' END AS length_category
+FROM movies
+ORDER BY duration_min;
+            title            | duration_min | length_category 
+-----------------------------+--------------+-----------------
+ Inside Out 3                |           96 | Қысқа
+ Інжу                        |           98 | Қысқа
+ Кешкі Алматы                |          101 | Орташа
+ Тойға дайындық              |          104 | Орташа
+ Paddington in Peru          |          106 | Орташа
+ Zootopia 2                  |          108 | Орташа
+ The Conjuring: Last Rites   |          118 | Орташа
+ Дала жыры                   |          121 | Орташа
+ Бауыржан                    |          142 | Орташа
+ Wicked: For Good            |          160 | Ұзақ
+ Dune: Part Two              |          166 | Ұзақ
+ Mission: Impossible – Final |          169 | Ұзақ
+ Interstellar (IMAX)         |          169 | Ұзақ
+ Oppenheimer (re-release)    |          170 | Ұзақ
+ Avatar: Fire and Ash        |          175 | Ұзақ
+(15 rows)
+
+SELECT session_id, start_time,
+       CASE WHEN EXTRACT(HOUR FROM start_time) < 12 THEN 'Таңғы'
+            WHEN EXTRACT(HOUR FROM start_time) < 17 THEN 'Күндізгі'
+            WHEN EXTRACT(HOUR FROM start_time) < 21 THEN 'Кешкі'
+            ELSE 'Түнгі' END AS day_part
+FROM sessions
+ORDER BY start_time
+LIMIT 15;
+ session_id |     start_time      | day_part 
+------------+---------------------+----------
+          1 | 2026-11-23 10:00:00 | Таңғы
+          4 | 2026-11-23 10:00:00 | Таңғы
+         10 | 2026-11-23 10:00:00 | Таңғы
+         15 | 2026-11-23 10:00:00 | Таңғы
+         19 | 2026-11-23 10:00:00 | Таңғы
+         23 | 2026-11-23 10:00:00 | Таңғы
+         28 | 2026-11-23 10:00:00 | Таңғы
+          2 | 2026-11-23 13:00:00 | Күндізгі
+          5 | 2026-11-23 13:00:00 | Күндізгі
+          7 | 2026-11-23 13:00:00 | Күндізгі
+         11 | 2026-11-23 13:00:00 | Күндізгі
+         20 | 2026-11-23 13:00:00 | Күндізгі
+         24 | 2026-11-23 13:00:00 | Күндізгі
+         29 | 2026-11-23 13:00:00 | Күндізгі
+          8 | 2026-11-23 16:00:00 | Күндізгі
+(15 rows)
+
+SELECT session_id, title, occupancy_pct,
+       CASE WHEN occupancy_pct >= 70 THEN 'Жоғары'
+            WHEN occupancy_pct >= 35 THEN 'Орташа'
+            ELSE 'Төмен' END AS demand
+FROM v_session_occupancy
+ORDER BY occupancy_pct DESC
+LIMIT 15;
+ session_id |            title            | occupancy_pct | demand 
+------------+-----------------------------+---------------+--------
+        215 | Avatar: Fire and Ash        |          96.9 | Жоғары
+        195 | Inside Out 3                |          96.3 | Жоғары
+        147 | Zootopia 2                  |          96.0 | Жоғары
+        199 | Zootopia 2                  |          95.0 | Жоғары
+        203 | Інжу                        |          88.9 | Жоғары
+        239 | Zootopia 2                  |          87.5 | Жоғары
+         64 | Zootopia 2                  |          83.3 | Жоғары
+        207 | Avatar: Fire and Ash        |          81.7 | Жоғары
+        156 | Dune: Part Two              |          79.6 | Жоғары
+        121 | Avatar: Fire and Ash        |          79.6 | Жоғары
+        220 | Interstellar (IMAX)         |          78.3 | Жоғары
+         55 | Inside Out 3                |          75.0 | Жоғары
+        214 | Avatar: Fire and Ash        |          74.0 | Жоғары
+        216 | Mission: Impossible – Final |          74.0 | Жоғары
+        240 | Mission: Impossible – Final |          72.5 | Жоғары
+(15 rows)
+
+SELECT CASE WHEN AGE(DATE '2026-11-23', birth_date) < INTERVAL '14 years' THEN '1. Бала (<14)'
+            WHEN AGE(DATE '2026-11-23', birth_date) < INTERVAL '25 years' THEN '2. Жастар (14–24)'
+            WHEN AGE(DATE '2026-11-23', birth_date) < INTERVAL '45 years' THEN '3. Ересек (25–44)'
+            WHEN AGE(DATE '2026-11-23', birth_date) < INTERVAL '63 years' THEN '4. Орта жас (45–62)'
+            ELSE '5. Зейнеткер (63+)' END AS age_group,
+       COUNT(*) AS customers
+FROM customers
+GROUP BY age_group
+ORDER BY age_group;
+      age_group      | customers 
+---------------------+-----------
+ 1. Бала (<14)       |         7
+ 2. Жастар (14–24)   |        36
+ 3. Ересек (25–44)   |        63
+ 4. Орта жас (45–62) |        59
+ 5. Зейнеткер (63+)  |        35
+(5 rows)
+
+SELECT COUNT(*) FILTER (WHERE EXTRACT(ISODOW FROM s.start_time) >= 5) AS weekend_tickets,
+       COUNT(*) FILTER (WHERE EXTRACT(ISODOW FROM s.start_time) <  5) AS weekday_tickets,
+       SUM(CASE WHEN tt.name = 'Бала' THEN 1 ELSE 0 END)               AS child_tickets
+FROM tickets t
+JOIN sessions s      ON s.session_id      = t.session_id
+JOIN ticket_types tt ON tt.ticket_type_id = t.ticket_type_id;
+ weekend_tickets | weekday_tickets | child_tickets 
+-----------------+-----------------+---------------
+            2164 |            1814 |           462
+(1 row)
+
+BEGIN;
+BEGIN
+INSERT INTO movies (title, duration_min, age_rating, release_date, country, language, imdb_rating)
+VALUES ('Көшпенділер 2', 128, '12+', '2026-11-30', 'Қазақстан', 'Қазақ', 7.6)
+RETURNING movie_id;
+ movie_id 
+----------
+       16
+(1 row)
+
+INSERT 0 1
+INSERT INTO movie_genres (movie_id, genre_id)
+SELECT m.movie_id, g.genre_id FROM movies m, genres g
+WHERE m.title = 'Көшпенділер 2' AND g.name IN ('Тарихи', 'Экшн');
+INSERT 0 2
+INSERT INTO sessions (movie_id, hall_id, start_time, end_time, format, base_price)
+SELECT movie_id, 1, TIMESTAMP '2026-11-30 19:00',
+       TIMESTAMP '2026-11-30 19:00' + duration_min * INTERVAL '1 minute', '2D', 2500
+FROM movies WHERE title = 'Көшпенділер 2'
+RETURNING session_id;
+ session_id 
+------------
+        244
+(1 row)
+
+INSERT 0 1
+SAVEPOINT sp_overlap;
+SAVEPOINT
+DO $$ BEGIN
+  INSERT INTO sessions (movie_id, hall_id, start_time, end_time, format, base_price)
+  VALUES (1, 1, '2026-11-30 20:00', '2026-11-30 22:46', '2D', 2500);
+EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'Күткендей қате: %', SQLERRM;
+END $$;
+psql:/home/claude/p/queries/05_case_update_delete.sql:81: NOTICE:  Күткендей қате: Зал 1 бұл уақытта бос емес (2026-11-30 20:00:00 – 2026-11-30 22:46:00)
+DO
+ROLLBACK TO sp_overlap;
+ROLLBACK
+SELECT * FROM get_free_seats((SELECT MAX(session_id) FROM sessions)) LIMIT 10;
+ seat_id | row_num | seat_num | seat_category 
+---------+---------+----------+---------------
+       1 |       1 |        1 | standard
+       2 |       1 |        2 | standard
+       3 |       1 |        3 | standard
+       4 |       1 |        4 | standard
+       5 |       1 |        5 | standard
+       6 |       1 |        6 | standard
+       7 |       1 |        7 | standard
+       8 |       1 |        8 | standard
+       9 |       1 |        9 | standard
+      10 |       1 |       10 | standard
+(10 rows)
+
+SELECT book_tickets(
+    7,
+    (SELECT MAX(session_id) FROM sessions),
+    ARRAY(SELECT seat_id FROM get_free_seats((SELECT MAX(session_id) FROM sessions))
+          WHERE row_num = 4 AND seat_num BETWEEN 5 AND 8 ORDER BY seat_num),
+    ARRAY[1, 1, 3, 3],
+    'FAMILY25',
+    NULL) AS new_booking_id;
+ new_booking_id 
+----------------
+           2022
+(1 row)
+
+SELECT b.booking_id, b.status, b.total_amount, d.code,
+       (SELECT SUM(price) FROM tickets t WHERE t.booking_id = b.booking_id) AS before_discount
+FROM bookings b LEFT JOIN discounts d ON d.discount_id = b.discount_id
+WHERE b.booking_id = (SELECT MAX(booking_id) FROM bookings);
+ booking_id | status  | total_amount |   code   | before_discount 
+------------+---------+--------------+----------+-----------------
+       2022 | pending |      6000.00 | FAMILY25 |         8000.00
+(1 row)
+
+SAVEPOINT sp_double;
+SAVEPOINT
+DO $$ BEGIN
+  INSERT INTO tickets (booking_id, session_id, seat_id, ticket_type_id, price)
+  SELECT booking_id, session_id, seat_id, 1, 2500 FROM tickets
+  WHERE booking_id = (SELECT MAX(booking_id) FROM bookings) LIMIT 1;
+EXCEPTION WHEN unique_violation THEN RAISE NOTICE 'Орын бос емес: %', SQLERRM;
+END $$;
+psql:/home/claude/p/queries/05_case_update_delete.sql:110: NOTICE:  Орын бос емес: duplicate key value violates unique constraint "uq_ticket_session_seat"
+DO
+ROLLBACK TO sp_double;
+ROLLBACK
+SELECT pay_booking((SELECT MAX(booking_id) FROM bookings), 'kaspi');
+ pay_booking 
+-------------
+ 
+(1 row)
+
+SELECT booking_id, status FROM bookings WHERE booking_id = (SELECT MAX(booking_id) FROM bookings);
+ booking_id |  status   
+------------+-----------
+       2022 | confirmed
+(1 row)
+
+UPDATE sessions
+SET base_price = ROUND(base_price * 1.10)
+WHERE start_time::date BETWEEN '2026-11-27' AND '2026-11-29'
+  AND EXTRACT(HOUR FROM start_time) >= 19
+  AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.session_id = sessions.session_id);
+UPDATE 0
+UPDATE employees
+SET salary = salary * CASE WHEN hire_date < DATE '2020-01-01' THEN 1.10
+                           WHEN hire_date < DATE '2024-01-01' THEN 1.07
+                           ELSE 1.05 END
+WHERE position = 'Кассир'
+RETURNING employee_id, first_name, hire_date, salary;
+ employee_id | first_name | hire_date  |  salary   
+-------------+------------+------------+-----------
+           3 | Бауыржан   | 2021-04-02 | 267500.00
+           4 | Аяулым     | 2021-11-13 | 256800.00
+           5 | Мирас      | 2019-02-14 | 258500.00
+           7 | Нұрлан     | 2025-07-22 | 257250.00
+           8 | Алихан     | 2018-04-29 | 253000.00
+          11 | Айгерім    | 2022-01-13 | 235400.00
+          12 | Дәурен     | 2020-12-09 | 230050.00
+(7 rows)
+
+UPDATE 7
+UPDATE discounts SET is_active = FALSE
+WHERE valid_to < DATE '2026-11-23' AND is_active = TRUE;
+UPDATE 0
+SELECT cancel_booking((SELECT MAX(booking_id) FROM bookings));
+ cancel_booking 
+----------------
+ 
+(1 row)
+
+SELECT b.status, p.status AS payment_status,
+       (SELECT COUNT(*) FROM tickets t WHERE t.booking_id = b.booking_id) AS tickets_left
+FROM bookings b JOIN payments p ON p.booking_id = b.booking_id
+WHERE b.booking_id = (SELECT MAX(booking_id) FROM bookings);
+  status   | payment_status | tickets_left 
+-----------+----------------+--------------
+ cancelled | refunded       |            0
+(1 row)
+
+DELETE FROM bookings b
+USING sessions s
+WHERE b.session_id = s.session_id
+  AND b.status = 'pending'
+  AND s.start_time < TIMESTAMP '2026-11-30 00:00'
+RETURNING b.booking_id;
+ booking_id 
+------------
+         15
+         30
+         66
+         98
+        133
+        140
+        141
+        168
+        214
+        237
+        245
+        277
+        280
+        286
+        287
+        290
+        303
+        307
+        332
+        339
+        352
+        393
+        426
+        438
+        459
+        474
+        485
+        519
+        525
+        532
+        542
+        568
+        646
+        656
+        667
+        673
+        680
+        681
+        684
+        746
+        755
+        820
+        834
+        839
+        858
+        862
+        900
+        919
+        937
+        950
+        995
+       1052
+       1062
+       1082
+       1083
+       1119
+       1222
+       1235
+       1271
+       1324
+       1382
+       1391
+       1428
+       1444
+       1449
+       1479
+       1498
+       1515
+       1529
+       1554
+       1559
+       1584
+       1622
+       1645
+       1647
+       1649
+       1662
+       1684
+       1765
+       1824
+       1826
+       1875
+       1879
+       1889
+       1899
+       1905
+       1907
+       1927
+       1930
+       1932
+       1934
+       1941
+       1942
+       1945
+(94 rows)
+
+DELETE 94
+DELETE FROM customers c
+WHERE NOT EXISTS (SELECT 1 FROM bookings b WHERE b.customer_id = c.customer_id);
+DELETE 1
+ROLLBACK;
+ROLLBACK
