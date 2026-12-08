@@ -86,6 +86,3 @@ SELECT book_tickets(7, 120, ARRAY[1001,1002,1003,1004], ARRAY[1,1,3,3], 'FAMILY2
 
 `SELECT` · `WHERE / BETWEEN / IN / LIKE / ILIKE` · `GROUP BY / HAVING` · `INNER / LEFT / SELF JOIN` · `CASE` · `FILTER` · `CTE (WITH)` · `RANK / ROW_NUMBER / LAG / SUM OVER` · `DISTINCT ON` · `STRING_AGG` · `VIEW` · `PL/pgSQL` функциялар мен триггерлер · транзакциялар, `SAVEPOINT`
 
-## 📝 Ескерту
-
-Деректер оқу мақсатында Python скриптімен генерацияланған (кездейсоқ, бірақ қайталанатын — `seed`). Клиент аттары, email және телефондар ойдан шығарылған.
